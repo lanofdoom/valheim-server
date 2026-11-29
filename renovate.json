@@ -4,5 +4,9 @@
   "automerge": true,
   "automergeType": "branch",
   "branchConcurrentLimit": 0,
-  "dependencyDashboard": true
+  "dependencyDashboard": true,
+  "postUpgradeTasks": {
+    "commands": ["bazelisk mod deps"],
+    "executionMode": "branch"
+  }
 }

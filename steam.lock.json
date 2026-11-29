@@ -1,0 +1,19 @@
+{
+  "valheim": {
+    "appId": 896660,
+    "branch": "public",
+    "os": "linux",
+    "arch": "64",
+    "buildId": 26949048,
+    "depots": [
+      {
+        "depotId": 1006,
+        "manifestId": "4559160656493359681"
+      },
+      {
+        "depotId": 896661,
+        "manifestId": "6134427154880338224"
+      }
+    ]
+  }
+}

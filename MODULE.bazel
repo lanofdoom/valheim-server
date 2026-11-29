@@ -1,21 +1,23 @@
-module(name = "satisfactory_server")
+module(name = "valheim_server")
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
-bazel_dep(name = "rules_distroless", version = "0.9.4")
 bazel_dep(name = "rules_oci", version = "2.3.5")
 bazel_dep(name = "rules_pkg", version = "1.3.0")
-bazel_dep(name = "rules_steam", version = "0.0.0")
-
+bazel_dep(name = "rules_steam")
 git_override(
     module_name = "rules_steam",
-    commit = "6c804c21740f027f7c456010b329e5df530dcd83",
+    commit = "557a26e35af8948efc598a734c18f6efebcb193a",
     remote = "https://github.com/lanofdoom/rules_steam.git",
 )
 
-steam = use_extension("@rules_steam//:steam.bzl", "steam")
+# Refresh //:steam.lock.json with: bazel run @rules_steam//steam:update_lock
+steam = use_extension("@rules_steam//steam:extensions.bzl", "steam")
+steam.lock(file = "//:steam.lock.json")
 steam.app(
     name = "valheim",
-    app = "896660",  # valheim
+    app = 896660,
+    executables = ["valheim_server.x86_64"],
+    os = "linux",
 )
 use_repo(steam, "valheim")
 
