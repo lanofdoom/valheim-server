@@ -1,59 +1,116 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
-load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load", "oci_push")
-load("@rules_pkg//:pkg.bzl", "pkg_tar")
+load("@bazel_skylib//rules:write_file.bzl", "write_file")
+load("@rules_img//img:image.bzl", "image_manifest")
+load("@rules_img//img:layer.bzl", "file_metadata", "image_layer")
+load("@rules_img//img:load.bzl", "image_load")
+load("@rules_img//img:push.bzl", "image_push")
+load("@valheim//:defs.bzl", "BUILD_ID")
 
-pkg_tar(
+_MTIME = "2000-01-01T00:00:00Z"
+_DEFAULT_METADATA = file_metadata(
+    mode = "0644",
+    mtime = _MTIME,
+)
+
+platform(
+    name = "linux_amd64",
+    constraint_values = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+)
+
+image_layer(
     name = "valheim_layer",
-    srcs = ["@valheim//:files"],
-    package_dir = "/opt/game",
+    default_metadata = _DEFAULT_METADATA,
+    file_metadata = {
+        "/opt/game/valheim_server.x86_64": file_metadata(mode = "0755"),
+    },
+    srcs = {
+        "/opt/game/": "@valheim",
+    },
+)
+
+image_layer(
+    name = "entrypoint_layer",
+    default_metadata = _DEFAULT_METADATA,
+    empty_dirs = ["/data"],
+    file_metadata = {
+        "/data": file_metadata(
+            mode = "0755",
+            mtime = _MTIME,
+        ),
+        "/entrypoint.sh": file_metadata(mode = "0755"),
+    },
+    srcs = {
+        "/entrypoint.sh": "entrypoint.sh",
+    },
     symlinks = {
         "/root/.config/unity3d/IronGate/Valheim": "/data",
+        "/root/.steam/sdk32/steamclient.so": "/opt/game/steamclient.so",
+        "/root/.steam/sdk64/steamclient.so": "/opt/game/linux64/steamclient.so",
     },
 )
 
-pkg_tar(
-    name = "entrypoint_layer",
-    srcs = [":entrypoint.sh"],
-    package_dir = "/",
-    symlinks = {
-        "/root/.steam/sdk32/steamclient.so": "/opt/game/bin/steamclient.so",
-    },
-)
-
-pkg_tar(
+image_layer(
     name = "ca_certs",
-    srcs = ["ca-certificates.crt"],
-    package_dir = "/etc/ssl/certs",
+    default_metadata = _DEFAULT_METADATA,
+    srcs = {
+        "/etc/ssl/certs/ca-certificates.crt": "ca-certificates.crt",
+    },
 )
 
-oci_image(
+write_file(
+    name = "image_config_fragment",
+    out = "image_config_fragment.json",
+    content = [json.encode({
+        "config": {
+            "ExposedPorts": {
+                "2456/udp": {},
+                "2457/udp": {},
+            },
+        },
+    })],
+)
+
+image_manifest(
     name = "image",
-    base = "@debian_linux_amd64",
+    base = "@debian",
+    cmd = [],
+    config_fragment = ":image_config_fragment",
     entrypoint = ["/entrypoint.sh"],
     env = {
         "GAME_NAME": "LAN of DOOM",
-        "GAME_WORLD": "Dedicated",
         "GAME_PASSWORD": "",
+        "GAME_WORLD": "Dedicated",
         "PORT": "2456",
+        "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
     },
-    tars = [
+    layers = [
         ":valheim_layer",
         ":entrypoint_layer",
         ":ca_certs",
     ],
+    platform = ":linux_amd64",
 )
 
-oci_load(
-    name = "image_tarball",
+image_load(
+    name = "image_load",
     image = ":image",
-    repo_tags = ["valheim-server:bazel"],
+    registry = "ghcr.io",
+    repository = "lanofdoom/valheim-server",
+    tag = "bazel",
 )
 
-oci_push(
+image_push(
     name = "image_push",
     image = ":image",
-    remote_tags = ["latest"],
-    repository = "ghcr.io/lanofdoom/valheim-server",
+    registry = "ghcr.io",
+    repository = "lanofdoom/valheim-server",
+    tag_list = [
+        "latest",
+        "build{}".format(BUILD_ID),
+    ],
 )
 
 build_test(

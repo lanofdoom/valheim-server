@@ -1,29 +1,33 @@
-module(name = "satisfactory_server")
+module(name = "valheim_server")
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
-bazel_dep(name = "rules_distroless", version = "0.9.4")
-bazel_dep(name = "rules_oci", version = "2.3.5")
-bazel_dep(name = "rules_pkg", version = "1.3.0")
-bazel_dep(name = "rules_steam", version = "0.0.0")
-
+bazel_dep(name = "platforms", version = "1.1.0")
+bazel_dep(name = "rules_img", version = "0.3.27")
+bazel_dep(name = "rules_steam")
 git_override(
     module_name = "rules_steam",
-    commit = "6c804c21740f027f7c456010b329e5df530dcd83",
+    commit = "7d9d4ba3a4e03508b2262835b48708ce1a043a04",
     remote = "https://github.com/lanofdoom/rules_steam.git",
 )
 
-steam = use_extension("@rules_steam//:steam.bzl", "steam")
+# Refresh //:steam.lock.json with: bazel run @rules_steam//steam:update_lock
+steam = use_extension("@rules_steam//steam:extensions.bzl", "steam")
+steam.lock(file = "//:steam.lock.json")
 steam.app(
     name = "valheim",
-    app = "896660",  # valheim
+    app = 896660,
+    os = "linux",
 )
 use_repo(steam, "valheim")
 
-oci = use_extension("@rules_oci//oci:extensions.bzl", "oci")
-oci.pull(
+pull = use_repo_rule("@rules_img//img:pull.bzl", "pull")
+
+pull(
     name = "debian",
-    image = "docker.io/library/debian",
+    digest = "sha256:a6799dbad3040b16f9275e6598e03a15f389880edc58d389f913020f27c901d0",
+    layer_handling = "eager",
     platforms = ["linux/amd64"],
+    registry = "index.docker.io",
+    repository = "library/debian",
     tag = "bookworm-slim",
 )
-use_repo(oci, "debian", "debian_linux_amd64")
