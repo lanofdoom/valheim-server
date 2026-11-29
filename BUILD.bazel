@@ -1,22 +1,38 @@
 load("@bazel_skylib//rules:build_test.bzl", "build_test")
 load("@rules_oci//oci:defs.bzl", "oci_image", "oci_load", "oci_push")
-load("@rules_pkg//:pkg.bzl", "pkg_tar")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files", "pkg_mkdirs")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("@rules_steam//steam:defs.bzl", "steam_tar")
+load("@valheim//:defs.bzl", "BUILD_ID")
 
-pkg_tar(
+steam_tar(
     name = "valheim_layer",
-    srcs = ["@valheim//:files"],
     package_dir = "/opt/game",
-    symlinks = {
-        "/root/.config/unity3d/IronGate/Valheim": "/data",
-    },
+    src = "@valheim",
+)
+
+pkg_files(
+    name = "entrypoint_files",
+    srcs = [":entrypoint.sh"],
+    attributes = pkg_attributes(mode = "0755"),
+)
+
+pkg_mkdirs(
+    name = "data_dir",
+    dirs = ["data"],
 )
 
 pkg_tar(
     name = "entrypoint_layer",
-    srcs = [":entrypoint.sh"],
+    srcs = [
+        ":data_dir",
+        ":entrypoint_files",
+    ],
     package_dir = "/",
     symlinks = {
-        "/root/.steam/sdk32/steamclient.so": "/opt/game/bin/steamclient.so",
+        "/root/.config/unity3d/IronGate/Valheim": "/data",
+        "/root/.steam/sdk32/steamclient.so": "/opt/game/steamclient.so",
+        "/root/.steam/sdk64/steamclient.so": "/opt/game/linux64/steamclient.so",
     },
 )
 
@@ -32,10 +48,15 @@ oci_image(
     entrypoint = ["/entrypoint.sh"],
     env = {
         "GAME_NAME": "LAN of DOOM",
-        "GAME_WORLD": "Dedicated",
         "GAME_PASSWORD": "",
+        "GAME_WORLD": "Dedicated",
         "PORT": "2456",
+        "SSL_CERT_FILE": "/etc/ssl/certs/ca-certificates.crt",
     },
+    exposed_ports = [
+        "2456/udp",
+        "2457/udp",
+    ],
     tars = [
         ":valheim_layer",
         ":entrypoint_layer",
@@ -52,7 +73,10 @@ oci_load(
 oci_push(
     name = "image_push",
     image = ":image",
-    remote_tags = ["latest"],
+    remote_tags = [
+        "latest",
+        "build{}".format(BUILD_ID),
+    ],
     repository = "ghcr.io/lanofdoom/valheim-server",
 )
 
